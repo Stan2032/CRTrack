@@ -371,7 +371,7 @@ function render() {
   // After a war: what actually happened in game from the start of its last battle day (up to a week on, for older wars).
   const endOpts = model.endedAt ? { from: model.endedAt - 864e5, until: model.season === model.latest ? Infinity : model.endedAt + 7 * 864e5 } : {};
   const msgs = (mode === 'end' ? chatEnd(all, r, endOpts) : chatLive(list, r, liveOpts())).map(m => ({ ...m, title: titleFor(m.title) }));
-  if (mode === 'end') { const rc = recap(all, r); if (rc) msgs.push({ title: 'Recap', text: rc }); }
+  if (mode === 'end') { const rc = warRecap(all, r, model.season, hist?.wars?.find(w => w.week === model.season)); if (rc) msgs.push({ title: 'Recap', text: rc }); }
   if (mode === 'end' && model.season) {
     const [sid, sec] = model.season.split('-').map(Number), ss = sec >= 4 ? seasonSummary(data.log || [], hist?.wars, sid, r.target, raceInfo.week) : null;
     if (ss && ss.complete) {
@@ -401,26 +401,6 @@ function render() {
   renderNotify();
   autoSave(all);
 }
-// Weekly recap: placing, trophies, top scorers, most improved.
-function recap(list, r) {
-  if (!model.season) return '';
-  const war = hist?.wars?.find(w => w.week === model.season);
-  const played = list.filter(p => p.cur && p.cur.decks > 0);
-  if (!played.length) return '';
-  const top = played.slice().sort((a, b) => b.cur.fame - a.cur.fame).slice(0, 3);
-  const up = played.filter(p => p.prev).map(p => ({ p, d: p.cur.fame - p.prev.fame })).sort((a, b) => b.d - a.d)[0];
-  const passed = played.filter(p => p.cur.fame >= r.target).length;
-  const place = war && war.rank > 0 ? `${['1st', '2nd', '3rd', '4th', '5th'][war.rank - 1] || war.rank + 'th'} place` : '';
-  const trophies = war && war.trophy_change ? `${war.trophy_change > 0 ? '+' : ''}${war.trophy_change} trophies` : '';
-  return [
-    `War ${model.season} recap${[place, trophies].filter(Boolean).length ? ': ' + [place, trophies].filter(Boolean).join(', ') : ''}`,
-    `${passed} of ${played.length} hit ${r.target}+`,
-    `Top: ${top.map(p => `${p.name} ${p.cur.fame}`).join(', ')}`,
-    up && up.d > 0 ? `Most improved: ${up.p.name} (+${up.d})` : '',
-    'Thanks all! ⚔️',
-  ].filter(Boolean).join('\n');
-}
-const titleFor = t => t.replace(/^Update/, 'Results').replace(/^Warnings/, 'First & only warnings').replace(/^Boats/, 'Boat attacks').replace(/^Check in/, 'Check-ins').replace(/^Out/, "Can't reach target").replace(/^Still need/, 'Still need medals');
 
 function renderFresh() {
   const show = site.history && hist && hist.lastRun;
@@ -525,11 +505,24 @@ async function markAll(status, undo) {
   if (!shared) for (const i of items) { const k = `done|${i.week}|${i.tag}`; if (undo) delete local.notes[k]; else local.notes[k] = '1'; }
   saveLocal(); render(); say(shared ? 'Saved for everyone' : 'Saved on this device');
 }
-function copyText(text, btn) {
-  (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).catch(() => {
-    const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove();
-  });
-  const old = btn.textContent; btn.textContent = 'Copied ✓'; setTimeout(() => btn.textContent = old, 1200);
+// Copy, and say honestly whether it worked: some in-app browsers (e.g. opened from Discord) block the clipboard.
+// If it fails, the message text is selected so it can be copied by hand.
+async function copyText(text, btn) {
+  const old = btn.dataset.label || (btn.dataset.label = btn.textContent);
+  let ok = false;
+  try { if (navigator.clipboard) { await navigator.clipboard.writeText(text); ok = true; } } catch (e) {}
+  if (!ok) {
+    const t = document.createElement('textarea'); t.value = text; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0';
+    document.body.appendChild(t); t.select();
+    try { ok = document.execCommand('copy'); } catch (e) {}
+    t.remove();
+  }
+  if (!ok) {   // select the message on screen instead
+    const q = btn.closest('.stepmsg, .card')?.querySelector('.quote, textarea');
+    if (q) { if (q.select) q.select(); else { const r = document.createRange(); r.selectNodeContents(q); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); } }
+  }
+  btn.textContent = ok ? 'Copied ✓' : 'Copy blocked: long-press the text';
+  setTimeout(() => btn.textContent = old, ok ? 1200 : 4000);
 }
 
 let _cal = { key: null, val: null };

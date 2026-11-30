@@ -149,6 +149,7 @@ any time with `/setup auto apply:True`.
 | `/leader player #TAG` · `/leader check #TAG` | A member's record · someone who wants to join (war record, war readiness: best 32 cards' level) |
 | `/leader links` · `/leader link @who #TAG` | Who's linked · link someone else |
 | `/leader digest on:True` · `/leader backup` | Also get the weekly digest by DM · backup file now |
+| `/leader messages` | This war's clan chat messages (results, warnings, recap, Discord invite), sent only to you as plain text: long-press → Copy Text → paste in the game |
 | `/leader forget @who` | Delete someone's data on request (`history:True` also removes their stored war history) |
 | `/setup auto` | Set up the whole server (`apply:True` to do it, `fresh:True` to start from nothing) |
 | `/setup show` · `/setup check` | What the bot posts where · what each role can see (read live) |

@@ -332,3 +332,6 @@ h1 .dispbtn { margin-left: auto; background: transparent; color: #fff; border: 1
 /* Optional full list under a message that only names a few */
 .fulllist { margin-top: 8px; }
 .fulllist summary { cursor: pointer; color: var(--blue); font-size: 14px; padding: 6px 0; }
+
+/* Messages can always be selected by hand (if the browser blocks the Copy button) */
+.quote { user-select: text; -webkit-user-select: text; }

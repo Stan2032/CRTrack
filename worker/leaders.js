@@ -1,5 +1,5 @@
 // The leaders' page decisions for the latest war, worked out in the Worker (same code: logic.gen.js).
-// Used by the leaders' weekly digest. The after-war to-do list itself lives on the website.
+// Used by the leaders' weekly digest and /leader messages. The after-war to-do list itself lives on the website.
 import * as L from './logic.gen.js';
 import { readHistory, cr } from './history.js';
 
@@ -19,5 +19,16 @@ export async function endDecisions(env, clan) {
   const r = L.sanitizeRules(saved).rules;
   const note = (kind, tag) => notes[`${kind}|${model.season}|${tag}`];
   const list = model.players.map(p => ({ ...p, ...L.endResult(p, model, r, note, false) }));
-  return { week: model.season, endedAt: model.endedAt, r, list };
+  return { week: model.season, endedAt: model.endedAt, r, list, war: (h.wars || []).find(w => w.week === model.season) || null };
+}
+
+// This war's clan chat messages, as the leaders' page shows them (results from what actually happened, warnings, boat tip,
+// recap, Discord invite), each within the game's chat limit.
+export async function endMessages(env, clan) {
+  const d = await endDecisions(env, clan);
+  const opts = d.endedAt ? { from: d.endedAt - 864e5, until: Infinity } : {};
+  const msgs = L.chatEnd(d.list, d.r, opts).map(m => ({ ...m, title: L.titleFor(m.title) }));
+  const rc = L.warRecap(d.list, d.r, d.week, d.war);
+  if (rc) msgs.push({ title: 'Recap', text: rc });
+  return { week: d.week, msgs: [...msgs, ...L.chatJoin(d.r)] };
 }

@@ -768,4 +768,10 @@ assert.match(JSON.stringify(await meCard(env, 'PPCCR8VU', '2VJ9V2PV')), /resets 
   assert.match(rejoinText([{ tag: 'X', name: 'Y', removedAt: null, kickWeeks: ['138-2'] }]), /marked Kick after war 138-2\. Record/);
   await DB.exec(`DELETE FROM kv WHERE k = 'discord:GJ'; DELETE FROM discord_links WHERE guild = 'GJ'; DELETE FROM members WHERE tag IN ('LEADTAG','COTAG')`); }
 
+// /leader messages: leaders only; replies privately, then one plain message per clan chat message.
+{ const r = await interaction({ type: 2, guild_id: 'G', member: member('M1'), data: { name: 'leader', options: [{ type: 1, name: 'messages', options: [] }] } });
+  assert.match(await text(r), /Leaders only/);
+  const { COMMANDS } = await import('../worker/discord.js');
+  assert.ok(COMMANDS.find(c => c.name === 'leader').options.some(o => o.name === 'messages'), '/leader messages exists'); }
+
 console.log('Discord checks passed');

@@ -341,6 +341,27 @@ function shortReason(x, r) {
 // happened in game in that time (from the start of the last battle day), not what was suggested: everyone who left
 // or was removed, and rank changes seen. The game doesn't say who removed someone, so only suggested kicks are
 // called "kicked"; anyone else who went "left the clan" (true either way).
+// Weekly recap: placing, trophies, top scorers, most improved. war: the stored result ({ rank, trophy_change }) if known.
+function warRecap(list, r, season, war) {
+  if (!season) return '';
+  const played = list.filter(p => p.cur && p.cur.decks > 0);
+  if (!played.length) return '';
+  const top = played.slice().sort((a, b) => b.cur.fame - a.cur.fame).slice(0, 3);
+  const up = played.filter(p => p.prev).map(p => ({ p, d: p.cur.fame - p.prev.fame })).sort((a, b) => b.d - a.d)[0];
+  const passed = played.filter(p => p.cur.fame >= r.target).length;
+  const place = war && war.rank > 0 ? `${['1st', '2nd', '3rd', '4th', '5th'][war.rank - 1] || war.rank + 'th'} place` : '';
+  const trophies = war && war.trophy_change ? `${war.trophy_change > 0 ? '+' : ''}${war.trophy_change} trophies` : '';
+  return [
+    `War ${season} recap${[place, trophies].filter(Boolean).length ? ': ' + [place, trophies].filter(Boolean).join(', ') : ''}`,
+    `${passed} of ${played.length} hit ${r.target}+`,
+    `Top: ${top.map(p => `${p.name} ${p.cur.fame}`).join(', ')}`,
+    up && up.d > 0 ? `Most improved: ${up.p.name} (+${up.d})` : '',
+    'Thanks all! ⚔️',
+  ].filter(Boolean).join('\n');
+}
+// The names the page shows for each kind of clan chat message.
+const titleFor = t => t.replace(/^Update/, 'Results').replace(/^Warnings/, 'First & only warnings').replace(/^Boats/, 'Boat attacks').replace(/^Check in/, 'Check-ins').replace(/^Out/, "Can't reach target").replace(/^Still need/, 'Still need medals');
+
 function chatEnd(list, r, opts = {}) {
   const here = list.filter(x => !x.gone || x.res.status === 'Kick');
   const by = s => here.filter(x => x.res.status === s);
@@ -639,4 +660,4 @@ function battleText(x) {
   return [part('duel', 'Duels'), part('pvp', '1v1'), part('boat', 'Boats')].filter(Boolean).join(' · ');
 }
 
-export { chatJoin, raceOutlook, RANK_POINTS, clanDescriptions, endResult, ACTIONS, AUTO_CHECKED, awayText, parseAway, awayDuring, shortReason, RULE_SPEC, sanitizeRules, ruleProblems, warnState, cleanName, battleText, autoDone, historyLogRows, mergeLog, autoJoin, roleAt, dayDecks, applyHistory, recent, apiToRows, raceDay, VALID_TAG, missCount, avgMedals, DEFAULT_RULES, build, judgeEnd, judgeLive, chatEnd, chatLive, boatSwap, split, targetFor };
+export { warRecap, titleFor, chatJoin, raceOutlook, RANK_POINTS, clanDescriptions, endResult, ACTIONS, AUTO_CHECKED, awayText, parseAway, awayDuring, shortReason, RULE_SPEC, sanitizeRules, ruleProblems, warnState, cleanName, battleText, autoDone, historyLogRows, mergeLog, autoJoin, roleAt, dayDecks, applyHistory, recent, apiToRows, raceDay, VALID_TAG, missCount, avgMedals, DEFAULT_RULES, build, judgeEnd, judgeLive, chatEnd, chatLive, boatSwap, split, targetFor };

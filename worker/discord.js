@@ -8,6 +8,7 @@ import { sanitizeRules, DEFAULT_RULES, RANK_POINTS, cleanName } from './logic.ge
 const FINISH_POINTS = 10000;   // a normal week's race can't pass this; a colosseum's medal totals can
 import { meCard, statsBoard } from './cards.js';
 import { seasonRecap, scoutRivals, leaderDigest, backupFile } from './extras.js';
+import { endMessages } from './leaders.js';
 import { PUSH_SCHEMA, kvRow, kvHas, kvPut, kvDel } from './push.js';
 
 const API = 'https://discord.com/api/v10';
@@ -18,6 +19,7 @@ CREATE TABLE IF NOT EXISTS discord_warreport (guild TEXT, user_id TEXT, dm TEXT,
 CREATE TABLE IF NOT EXISTS discord_guests (guild TEXT, user_id TEXT, since TEXT, warned INTEGER DEFAULT 0, PRIMARY KEY (guild, user_id));`;
 const TAG = /^[0289PYLQGRJCUV]{3,12}$/;
 const EPHEMERAL = 64;                              // only the person who ran the command sees the reply
+const SUPPRESS_EMBEDS = 4;                        // no link previews (the Discord invite would show a big card)
 const MANAGE_ROLES = 1n << 28n, ADMIN = 1n << 3n;  // who counts as a leader in Discord
 
 const cleanTag = t => String(t || '').trim().toUpperCase().replace(/^#/, '').replace(/O/g, '0');
@@ -51,6 +53,7 @@ export const COMMANDS = [
     sub('links', 'Who is linked, and who isn\'t yet'),
     sub('link', 'Link someone else', [{ type: 6, name: 'user', description: 'Discord member', required: true }, tagOpt('Their player tag')]),
     sub('digest', 'Also get the weekly digest by DM', [bool('on', 'On or off', true)]),
+    sub('messages', 'This war\'s clan chat messages, sent only to you, ready to copy into the game'),
     sub('backup', 'Post a backup file of the full history now'),
     sub('forget', 'Delete someone\'s data on request', [{ type: 6, name: 'user', description: 'Their Discord account' }, tagOpt('Or their player tag', false),
       bool('history', 'Also delete their stored war history (kept otherwise as the clan\'s records)')])] },
@@ -72,7 +75,7 @@ export const COMMANDS = [
 ];
 // Grouped commands → the handlers' own names (older single commands still work while Discord updates).
 const ALIAS = { 'clan stats': 'stats', 'clan season': 'season', 'clan scout': 'scout', 'leader player': 'player', 'leader check': 'check',
-  'leader links': 'links', 'leader link': 'linkuser', 'leader digest': 'digest', 'leader backup': 'backup', 'leader forget': 'forget', 'setup auto': 'autosetup', 'setup show': 'setup',
+  'leader links': 'links', 'leader link': 'linkuser', 'leader digest': 'digest', 'leader backup': 'backup', 'leader messages': 'messages', 'leader forget': 'forget', 'setup auto': 'autosetup', 'setup show': 'setup',
   'setup channel': 'post-here', 'setup sync': 'sync', 'setup refresh': 'refresh', 'setup check': 'whosees', 'setup remove': 'remove', 'setup tidy': 'tidy', 'setup pings': 'pings', 'setup rejoins': 'rejoins', me: 'mystats', whosees: 'whosees' };
 
 export const discordReady = env => !!(env.DISCORD_PUBLIC_KEY && env.DISCORD_BOT_TOKEN && env.DISCORD_APP_ID && env.DB);
@@ -537,6 +540,20 @@ export async function handleDiscord(request, env, ctx) {
       if (!ok) return Response.json(reply('I can\'t send you private messages. Long-press the server icon → **Privacy settings** → turn on **Direct Messages**, then try again.'));
       await env.DB.prepare('INSERT OR REPLACE INTO discord_digest (guild, user_id, dm) VALUES (?, ?, ?)').bind(guild, user, dm).run();
       return Response.json(reply('Done: the digest still posts in the leaders\' channel, and you\'ll also get a private copy. I\'ve sent a test message.'));
+    }
+    case 'messages': {
+      // Each message on its own, as plain text (no formatting), so long-press → Copy Text gives exactly what to paste.
+      if (!isLeader(i.member, cfg)) return Response.json(reply('Leaders only.'));
+      const hook = `/webhooks/${env.DISCORD_APP_ID}/${i.token}`;
+      later((async () => {
+        const res = await endMessages(env, clan).catch(e => ({ error: String(e.message || e).slice(0, 120) }));
+        if (res.error || !res.msgs?.length) return dapi(env, 'PATCH', `${hook}/messages/@original`, { content: res.error ? `Couldn't work them out: ${res.error}` : 'No messages for this war.' });
+        await dapi(env, 'PATCH', `${hook}/messages/@original`, { content: `📋 **War ${res.week}: ${res.msgs.length} clan chat message${res.msgs.length === 1 ? '' : 's'}** (only you see these). Long-press one → **Copy Text** → paste in clan chat.` });
+        for (const m of res.msgs) {
+          await dapi(env, 'POST', hook, { content: m.text.slice(0, 1990), flags: EPHEMERAL | SUPPRESS_EMBEDS, allowed_mentions: { parse: [] } }).catch(() => null);
+        }
+      })());
+      return Response.json({ type: 5, data: { flags: EPHEMERAL } });
     }
     case 'backup': {
       if (!isLeader(i.member, cfg)) return Response.json(reply('Leaders only.'));
