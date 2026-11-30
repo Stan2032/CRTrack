@@ -88,6 +88,10 @@ try {
   // War picker
   await p.selectOption('#week', '137-4'); await p.waitForFunction(() => [...document.querySelectorAll('textarea')].some(t => /^Season/.test(t.getAttribute('aria-label'))), null, { timeout: 5000 }).catch(() => {});
   assert.ok((await p.$$eval('textarea', t => t.map(x => x.getAttribute('aria-label')))).some(l => /^Season/.test(l)), 'season recap on a season\'s last war');
+  { const ta = await p.$$eval('textarea', t => t.map(x => [x.getAttribute('aria-label'), x.value]));   // the recap names 5; the full list has everyone
+    const recap = ta.find(([l]) => /^Season/.test(l))[1], extra = +((recap.match(/\+(\d+) more/) || [])[1] || 0);
+    const full = ta.filter(([l]) => /^Full list/.test(l)).map(x => x[1]).join(' ');
+    if (extra) assert.match(full, new RegExp(`\\(${extra + 5}\\)`), 'full list with every name'); else assert.equal(full, '', 'no full list when the recap names everyone'); }
   await p.selectOption('#week', '138-2');
   // Rules: steppers and limits
   await p.click('#rulesbox summary');

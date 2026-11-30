@@ -88,6 +88,12 @@ console.log(`Stats checks passed (AzzA reliability ${ra.score}, bestgirlclasher 
   assert.equal(ss.weeks.join(','), '137-1,137-2,137-3,137-4'); assert.ok(ss.complete);
   assert.ok(ss.top[0].total >= ss.top[1].total && ss.perfect.every(x => x.passed === 4));
   assert.equal(S.seasonSummary(log, [], 999, 1800), null);
+  // 4 wars isn't the end of a season (some have 5): over only once a later season shows up, or after 5.
+  const only = log.filter(r => String(r.season_key).startsWith('137-'));
+  assert.equal(S.seasonSummary(only, [], 137, 1800).complete, false, '4 wars, no later season yet: not over');
+  assert.equal(S.seasonSummary(only, [], 137, 1800, '137-5').complete, false, 'week 5 running: not over');
+  assert.equal(S.seasonSummary(only, [], 137, 1800, '138-1').complete, true, 'the race has moved to season 138');
+  assert.equal(S.seasonSummary(only, [{ week: '138-1' }], 137, 1800).complete, true);
   console.log(`Season checks passed (season 137 top: ${ss.top[0].name} ${ss.top[0].total}, ${ss.perfect.length} at 1800+ every war)`);
 }
 

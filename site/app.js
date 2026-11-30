@@ -373,7 +373,7 @@ function render() {
   const msgs = (mode === 'end' ? chatEnd(all, r, endOpts) : chatLive(list, r, liveOpts())).map(m => ({ ...m, title: titleFor(m.title) }));
   if (mode === 'end') { const rc = recap(all, r); if (rc) msgs.push({ title: 'Recap', text: rc }); }
   if (mode === 'end' && model.season) {
-    const [sid, sec] = model.season.split('-').map(Number), ss = sec >= 4 ? seasonSummary(data.log || [], hist?.wars, sid, r.target) : null;
+    const [sid, sec] = model.season.split('-').map(Number), ss = sec >= 4 ? seasonSummary(data.log || [], hist?.wars, sid, r.target, raceInfo.week) : null;
     if (ss && ss.complete) {
       const pl = n => n ? ['1st', '2nd', '3rd', '4th', '5th'][n - 1] || n + 'th' : '?';
       const txt = [`Season ${sid} recap ⚔️`,
@@ -382,6 +382,9 @@ function render() {
         ss.perfect.length ? `${r.target}+ every war: ${ss.perfect.slice(0, 5).map(x => cleanName(x.name)).join(', ')}${ss.perfect.length > 5 ? ` +${ss.perfect.length - 5} more` : ''}` : '',
         'Thanks all for a great season! 🏆'].filter(Boolean).join('\n');
       split(txt, r.chatLimit).forEach((t, i, a) => msgs.push({ title: a.length > 1 ? `Season ${i + 1}/${a.length}` : 'Season', text: t }));
+      // The recap names 5; the full list is an optional extra message (split to fit the chat limit).
+      if (ss.perfect.length > 5) split(`Everyone at ${r.target}+ every war in season ${sid} (${ss.perfect.length}): ${ss.perfect.map(x => cleanName(x.name)).join(', ')} 👏`, r.chatLimit)
+        .forEach((t, i, a) => msgs.push({ title: a.length > 1 ? `Full list ${i + 1}/${a.length}` : 'Full list', text: t }));
     }
   }
   msgs.push(...chatJoin(r));   // "join our Discord": always to hand once the invite link is set in the rules
@@ -483,7 +486,8 @@ function renderSteps(list, msgs) {
     players(w, 'Warn', `Post the <b>${w.some(p => p.res.extra) ? 'warnings' : 'first &amp; only warnings'}</b> ${names(w)}`, copy('Final warnings') + copy('Last warnings') + copy('First & only'));
     if (w.length) posted('BOATS', 'Post the <b>boat attack tip</b>', copy('Boat'));
     posted('RECAP', 'Post the <b>war recap</b> (optional)', copy('Recap'));
-    posted('SEASON', 'Post the <b>season recap</b> (optional, last war of the season)', copy('Season'));
+    const full = copy('Full list');
+    posted('SEASON', 'Post the <b>season recap</b> (optional, last war of the season)', copy('Season') + (full ? `<details class="fulllist"><summary>Full list of everyone at ${rules().target}+ every war (optional)</summary>${full}</details>` : ''));
     posted('DISCORD', 'Post the <b>Discord invite</b> (optional; worth repeating every war or two)', copy('Join Discord') + copy('How to link'));
     players(c, 'Check', `Post the <b>check-in</b> ${names(c)}`, copy('Check'));
   } else if (mode === 'live') {
@@ -554,7 +558,7 @@ function renderStats() {
   }
   // Seasons: total medals and placings per season
   const sids = [...new Set(weeks.map(k => k.split('-')[0]))];
-  const seas = sids.map(sid => seasonSummary(data.log || [], hist?.wars, sid, r.target)).filter(Boolean);
+  const seas = sids.map(sid => seasonSummary(data.log || [], hist?.wars, sid, r.target, raceInfo.week)).filter(Boolean);
   if (seas.length) {
     const pl = n => n ? ['1st', '2nd', '3rd', '4th', '5th'][n - 1] || n + 'th' : '–';
     parts.push(`<h3>Seasons</h3><table class="tbl">${seas.reverse().map(x => `<tr><td>Season ${esc(x.season)}${x.complete ? '' : ' (so far)'}</td><td class="num">${x.medals.toLocaleString()}</td><td class="muted">placings ${x.placings.map(p => pl(p.rank)).join(', ')} · top ${esc(cleanName(x.top[0]?.name || '–'))} · ${x.perfect.length} at ${r.target}+ every war</td></tr>`).join('')}</table>`);

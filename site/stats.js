@@ -196,7 +196,9 @@ function calibrate(h, target, lookback = 10, perDay = 450) {
 // Season summary (a season is the wars sharing the first number, e.g. 137-1 to 137-4).
 //   total medals per player over the season, who reached the target in every war they played (all 4),
 //   and placings per war where known.
-function seasonSummary(log, wars, season, target) {
+//   complete: the season is over. Seasons have 4 or 5 wars, so it's over once a later season's war is seen (in the log,
+//   the stored wars, or `current`, the race on now) or it has 5.
+function seasonSummary(log, wars, season, target, current = null) {
   const rows = log.filter(r => String(r.season_key).split('-')[0] === String(season));
   const weeks = [...new Set(rows.map(r => r.season_key))].sort(weekCmp);
   if (!weeks.length) return null;
@@ -211,7 +213,7 @@ function seasonSummary(log, wars, season, target) {
   const top = ps.slice().sort((a, b) => b.total - a.total).slice(0, 5);
   const perfect = ps.filter(x => x.wars === weeks.length && x.passed === x.wars).sort((a, b) => b.total - a.total);
   const placings = weeks.map(w => ({ week: w, rank: (wars || []).find(x => x.week === w)?.rank || null }));
-  return { season, weeks, top, perfect, placings, complete: weeks.length >= 4, medals: ps.reduce((t, x) => t + x.total, 0) };
+  return { season, weeks, top, perfect, placings, complete: weeks.length >= 5 || [...log.map(r => r.season_key), ...(wars || []).map(w => w.week), current].some(w => w && +String(w).split('-')[0] > +season), medals: ps.reduce((t, x) => t + x.total, 0) };
 }
 
 if (typeof module !== 'undefined') module.exports = { seasonSummary, band, BANDS, weekCmp, calibrate, habits, clanHabits, forecast, reliability, playTimes, modeStats, bestMode, clanSeries, median };
