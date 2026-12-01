@@ -34,6 +34,8 @@ jobs:
         run: node --no-warnings tests/extras.mjs
       - name: Request budget per run
         run: node --no-warnings tests/budget.mjs
+      - name: Colosseum week rehearsal
+        run: node --no-warnings tests/colosseum.mjs
       - name: Worker builds (as Cloudflare deploys it)
         run: npx --yes wrangler@4 deploy --dry-run --outdir /tmp/build
       - name: Browser checks (both pages)

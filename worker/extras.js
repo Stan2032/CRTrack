@@ -52,14 +52,15 @@ export async function scoutRivals(env, clan, week, rivals) {
     // medals in colosseum weeks, so averaging it mixes two different things.)
     const rows = (log?.items || []).map(w => { const s = (w.standings || []).find(x => String(x.clan?.tag).replace('#', '') === tag);
       return s?.clan?.participants?.length ? { rank: s.rank, fame: s.clan.participants.reduce((t, p) => t + (p.fame || 0), 0) } : null; }).filter(Boolean);
-    return rows.length ? { fame: avg(rows.map(x => x.fame)), rank: avg(rows.map(x => x.rank)), wins: rows.filter(x => x.rank === 1).length, n: rows.length } : null;
+    const ranked = rows.filter(x => x.rank > 0);   // a war with no placing recorded doesn't count towards places or wins
+    return rows.length ? { fame: avg(rows.map(x => x.fame)), rank: ranked.length ? avg(ranked.map(x => x.rank)) : null, wins: ranked.filter(x => x.rank === 1).length, n: ranked.length } : null;
   };
   const [ours, ...theirs] = await Promise.all([recentOf(clan), ...others.map(c => recentOf(c.tag))]);
   const met = (await env.DB.prepare(`SELECT rival, week, max(fame) AS fame FROM race_standings WHERE clan = ? AND rival IN (${others.map(() => '?').join(',')}) AND week != ? GROUP BY rival, week`)
     .bind(clan, ...others.map(c => c.tag), week).all()).results;
   const list = others.map((c, i) => ({ ...c, rec: theirs[i], met: met.filter(m => m.rival === c.tag).length }))
     .sort((a, b) => (b.rec?.fame || 0) - (a.rec?.fame || 0));
-  const line = (name, score, rec, extra = '') => `**${clean(name)}**${score ? ` · ${n(score)} trophies` : ''}\n   ${rec ? `avg **${n(Math.round(rec.fame))}** medals · avg place ${rec.rank.toFixed(1)} · ${rec.wins}/${rec.n} wins` : 'no recent wars found'}${extra}`;
+  const line = (name, score, rec, extra = '') => `**${clean(name)}**${score ? ` · ${n(score)} trophies` : ''}\n   ${rec ? `avg **${n(Math.round(rec.fame))}** medals${rec.rank != null ? ` · avg place ${rec.rank.toFixed(1)} · ${rec.wins}/${rec.n} wins` : ''}` : 'no recent wars found'}${extra}`;
   const ourScore = rivals.find(c => c.tag === clan)?.score;
   const threat = list.find(c => c.rec && ours && c.rec.fame > ours.fame);
   return [

@@ -1038,7 +1038,8 @@ export async function daySummary(env, clan, week, day) {
   const st = sr.results.filter(x => x.day === day), stBefore = sr.results.filter(x => x.day === day - 1);
   if (!all.length) return 0;
   // Joined after this battle day started (seen joining after the day's period was first seen): not counted as missed.
-  const dayStart = (await env.DB.prepare("SELECT first_seen FROM periods WHERE clan = ? AND week = ? AND type != 'training' ORDER BY period LIMIT 1 OFFSET ?").bind(clan, week, day - 1).first())?.first_seen;
+  const period = await env.DB.prepare("SELECT first_seen, type FROM periods WHERE clan = ? AND week = ? AND type != 'training' ORDER BY period LIMIT 1 OFFSET ?").bind(clan, week, day - 1).first();
+  const dayStart = period?.first_seen;
   const lateJoin = new Set(dayStart ? (await env.DB.prepare("SELECT tag FROM member_events WHERE clan = ? AND kind = 'join' AND at > ?").bind(clan, dayStart).all()).results.map(x => x.tag) : []);
   const today = all.filter(p => !lateJoin.has(p.tag));
   const prevFame = Object.fromEntries(before.map(p => [p.tag, p.fame]));
@@ -1049,7 +1050,8 @@ export async function daySummary(env, clan, week, day) {
   // The day's medals; our players' gains if they weren't recorded.
   const gain = me?.medals || gains.reduce((t, x) => t + x.gain, 0), prevGain = day > 1 ? ours(stBefore)?.medals : null;
   const change = prevGain ? Math.round(100 * (gain - prevGain) / prevGain) : null;
-  const colosseum = st.length > 0 && st.every(x => x.medals != null && x.fame >= x.medals) && st.some(x => x.fame > FINISH_POINTS);   // colosseum: points are medals
+  // Colosseum (points are medals): the game says so for that day; or, for days stored before, totals a normal race can't reach.
+  const colosseum = period?.type === 'colosseum' || (st.length > 0 && st.every(x => x.medals != null && x.fame >= x.medals) && st.some(x => x.fame > FINISH_POINTS));
   const dayRank = st.slice().sort((a, b) => (b.medals || 0) - (a.medals || 0)).findIndex(x => x.rival === clan);
   const earned = me && !colosseum ? me.fame - (ours(stBefore)?.fame ?? 0) : null;
   const sorted = st.slice().sort((a, b) => b.fame - a.fame), i = sorted.findIndex(x => x.rival === clan);

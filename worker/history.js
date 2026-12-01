@@ -159,8 +159,14 @@ export async function snapshot(env, clan, now = new Date().toISOString()) {
   if (week && day && outlook) sql.push(`INSERT OR REPLACE INTO race_standings (clan,week,day,rival,name,fame,medals,at) VALUES ${
     rows(outlook.rows.map(c => [clan, week, day, c.tag, c.name, c.ifNow, c.today, now]))}`);   // medals = today's, in both kinds of week
   const season = week && Number(week.split('-')[0]), names = Object.fromEntries((race.clans || []).map(c => [clean(c.tag), c.name]));
-  const logged = season ? (race.periodLogs || []).filter(l => l.periodIndex % 7 >= 3).flatMap(l => (l.items || []).map(it =>
-    [clan, `${season}-${Math.floor(l.periodIndex / 7) + 1}`, (l.periodIndex % 7) - 2, clean(it.clan?.tag), names[clean(it.clan?.tag)] || clean(it.clan?.tag), it.progressEndOfDay || 0, it.pointsEarned || 0, now])) : [];
+  // Colosseum days (this week, when it's a colosseum): the total is the medals so far, added up from each day's medals
+  // (what the day log's "progress" means in a colosseum isn't known, so it isn't used).
+  const colWeek = outlook?.colosseum ? week : null, soFar = {};
+  const logged = season ? (race.periodLogs || []).filter(l => l.periodIndex % 7 >= 3).sort((a, b) => a.periodIndex - b.periodIndex).flatMap(l => (l.items || []).map(it => {
+    const wk = `${season}-${Math.floor(l.periodIndex / 7) + 1}`, tag = clean(it.clan?.tag), medals = it.pointsEarned || 0;
+    const total = wk === colWeek ? (soFar[tag] = (soFar[tag] || 0) + medals) : it.progressEndOfDay || 0;
+    return [clan, wk, (l.periodIndex % 7) - 2, tag, names[tag] || tag, total, medals, now];
+  })) : [];
   if (logged.length) sql.push(`INSERT OR REPLACE INTO race_standings (clan,week,day,rival,name,fame,medals,at) VALUES ${rows(logged)}`);
 
   // War battles from players' battle logs (each log holds only their last 25 battles, so someone who plays a lot of
