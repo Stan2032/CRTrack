@@ -490,9 +490,14 @@ function raceOutlook(race) {
   const colosseum = race.periodType === 'colosseum' || race.clans.some(c => Number(c.fame) > FINISH), sum = a => a.reduce((t, x) => t + x, 0);
   const past = {};   // each clan's logged battle days (this season's logs): medals and defence bonus
   for (const l of race.periodLogs || []) for (const it of l.items || []) (past[cleanTag(it.clan?.tag)] ||= []).push({ medals: it.pointsEarned || 0, bonus: it.progressEarnedFromDefenses || 0 });
+  // Colosseum: the game reports today's medals (periodPoints) as 0, so today = the week's medals so far minus this week's
+  // finished days (from the day log).
+  const weekStart = Math.floor((race.periodIndex || 0) / 7) * 7, doneThisWeek = {};
+  for (const l of race.periodLogs || []) if (l.periodIndex >= weekStart) for (const it of l.items || []) doneThisWeek[cleanTag(it.clan?.tag)] = (doneThisWeek[cleanTag(it.clan?.tag)] || 0) + (it.pointsEarned || 0);
   const rows = race.clans.map(c => {
     const tag = cleanTag(c.tag), h = past[tag] || [], medals = sum((c.participants || []).map(p => Number(p.fame) || 0));
-    return { tag, name: c.name, points: colosseum ? medals : Number(c.fame) || 0, today: Number(c.periodPoints) || 0, medals,
+    const today = colosseum ? Math.max(Number(c.periodPoints) || 0, medals - (doneThisWeek[tag] || 0)) : Number(c.periodPoints) || 0;
+    return { tag, name: c.name, points: colosseum ? medals : Number(c.fame) || 0, today, medals,
       avgMedals: h.length ? Math.round(sum(h.map(x => x.medals)) / h.length) : null, avgBonus: h.length ? Math.round(sum(h.map(x => x.bonus)) / h.length) : 0 };
   });
   const started = rows.some(r => r.today > 0);
