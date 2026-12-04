@@ -454,7 +454,7 @@ function chatLive(list, r, opts = {}) {
 // ---- Official API (via a CORS-friendly proxy) -> same row shapes as the CSVs ----
 const VALID_TAG = /^[0289PYLQGRJCUV]{3,12}$/;
 
-function apiToRows({ clan, members, race, log }) {
+function apiToRows({ clan, members, race, log, standings }) {
   const ct = cleanTag(clan?.tag || race?.clan?.tag), cn = clan?.name || race?.clan?.name || '';
   const roster = (members?.items || []).map(m => ({ tag: m.tag, name: m.name, role: m.role, lastSeen: m.lastSeen, donations: m.donations, donationsReceived: m.donationsReceived }));
   const raceRows = (race?.clan?.participants || []).map(x => ({
@@ -471,7 +471,9 @@ function apiToRows({ clan, members, race, log }) {
   }
   const last = (log?.items || [])[0];
   const raceWeek = race && last ? `${race.sectionIndex > last.sectionIndex ? last.seasonId : last.seasonId + 1}-${race.sectionIndex + 1}` : null;
-  const outlook = raceOutlook(race);
+  // Stored totals at the end of the day before (a colosseum has no day log to work today's medals out from).
+  const prevDay = raceDay(race) - 1, before = prevDay >= 1 && raceWeek ? Object.fromEntries((standings || []).filter(x => x.week === raceWeek && x.day === prevDay).map(x => [x.rival, x.fame])) : null;
+  const outlook = raceOutlook(race, before);
   return { roster, race: raceRows, log: logRows, raceWeek, raceDay: raceDay(race), racePeriod: race?.periodType || null, outlook };
 }
 
@@ -482,20 +484,23 @@ function apiToRows({ clan, members, race, log }) {
 // Most race points after day 4 wins (10,000 is the finish line). Colosseum (a season's last week): total medals win.
 // The game shows a clan's race points ("fame") only as of the last reset; today's medals are "periodPoints".
 const RANK_POINTS = [3000, 1800, 1000, 600, 400], FINISH = 10000;
-function raceOutlook(race) {
+// before: optional { clanTag: total medals at the end of the day before }, as stored (for colosseum days, see below).
+function raceOutlook(race, before = null) {
   const day = raceDay(race);
   if (!day || !race.clans?.length) return null;
   // Colosseum: the API says so; as a fallback, a normal race can't pass 10,000 (the finish), colosseum totals can.
   const colosseum = race.periodType === 'colosseum' || race.clans.some(c => Number(c.fame) > FINISH), sum = a => a.reduce((t, x) => t + x, 0);
   const past = {};   // each clan's logged battle days (this season's logs): medals and defence bonus
   for (const l of race.periodLogs || []) for (const it of l.items || []) (past[cleanTag(it.clan?.tag)] ||= []).push({ medals: it.pointsEarned || 0, bonus: it.progressEarnedFromDefenses || 0 });
-  // Colosseum: the game reports today's medals (periodPoints) as 0, so today = the week's medals so far minus this week's
-  // finished days (from the day log).
+  // Colosseum: the game reports today's medals (periodPoints) as 0 and writes no day log for colosseum days (seen 3-4 Dec
+  // 2026), so today = the week's medals so far minus the total at the end of the day before (stored by the tracker), or
+  // minus this week's finished days in the day log if the game ever writes one.
   const weekStart = Math.floor((race.periodIndex || 0) / 7) * 7, doneThisWeek = {};
   for (const l of race.periodLogs || []) if (l.periodIndex >= weekStart) for (const it of l.items || []) doneThisWeek[cleanTag(it.clan?.tag)] = (doneThisWeek[cleanTag(it.clan?.tag)] || 0) + (it.pointsEarned || 0);
   const rows = race.clans.map(c => {
     const tag = cleanTag(c.tag), h = past[tag] || [], medals = sum((c.participants || []).map(p => Number(p.fame) || 0));
-    const today = colosseum ? Math.max(Number(c.periodPoints) || 0, medals - (doneThisWeek[tag] || 0)) : Number(c.periodPoints) || 0;
+    const done = doneThisWeek[tag] ?? before?.[tag] ?? 0;
+    const today = colosseum ? Math.max(Number(c.periodPoints) || 0, medals - done) : Number(c.periodPoints) || 0;
     return { tag, name: c.name, points: colosseum ? medals : Number(c.fame) || 0, today, medals,
       avgMedals: h.length ? Math.round(sum(h.map(x => x.medals)) / h.length) : null, avgBonus: h.length ? Math.round(sum(h.map(x => x.bonus)) / h.length) : 0 };
   });

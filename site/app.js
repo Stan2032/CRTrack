@@ -89,7 +89,7 @@ async function pull() {
     const [clan, members, race, log, h] = await Promise.all([call(''), call('/members'), call('/currentriverrace'), call('/riverracelog?limit=10'),
       site.history ? fetch('api/history?clan=' + t, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null) : null]);
     hist = h;
-    const rows = apiToRows({ clan, members, race, log });
+    const rows = apiToRows({ clan, members, race, log, standings: h?.standings });
     raceInfo = { week: rows.raceWeek, day: rows.raceDay, period: rows.racePeriod, outlook: rows.outlook };
     if (raceInfo.day) day = raceInfo.day;
     pickWeek = null;

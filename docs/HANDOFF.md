@@ -233,9 +233,11 @@ linked from both pages' footers. Supercell's unofficial notice is on both pages,
   is DMed (never a channel) to the Discord server owner and the in-game Leader's linked account, plus Co-Leaders if the
   Leader turns that on (`/setup rejoins coleaders:True`, Leader or admin only). On the site it shows only to the admin code
   (`EDIT_KEY`), or every leader code when Co-Leaders are on (`/api/rejoins` refuses the rest).
-- **Colosseum** (a season's last week; seasons have 4 or 5 wars): total medals decide it. Finished days' totals are added up
-  from each day's medals in the game's day log (its "progress" figure isn't used: its meaning in a colosseum is unknown);
-  the daily summary knows it's a colosseum from the game's period type. `tests/colosseum.mjs` rehearses a whole week.
+- **Colosseum** (a season's last week; seasons have 4 or 5 wars): total medals decide it. Seen live 3-4 Dec 2026: the
+  period type is `colosseum`, a clan's `fame` is its medals so far, `periodPoints` (today) is always 0, and the game
+  writes **no day log** for colosseum days. So today's medals = medals so far minus the stored total at the end of the
+  day before, and each finished day keeps the last pull before the reset (within 15 minutes of final). The daily summary
+  knows it's a colosseum from the stored period type. `tests/colosseum.mjs` rehearses a whole week this way.
 - **Old markers** (`pruneKv`): after each war, kv once-only markers (pings, summaries, DMs sent...) of wars before the
   last two, and dated ones over two weeks old, are deleted.
 - **Data-pull failures** post in #leaders from the second failure in a row (single proxy blips are common), and again

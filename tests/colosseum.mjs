@@ -23,12 +23,13 @@ api.log.items = [finished(3, 7206, 2, '20261130T094603.000Z'), finished(2, 6154,
 const RIVALS = [['#AAA', 'Alpha'], ['#BBB', 'Bravo']];
 const perDay = { '#PPCCR8VU': 450, '#AAA': 500, '#BBB': 150 }, SIZE = { '#AAA': 60, '#BBB': 40 };
 let cur;
-const colosseum = (day, todayShare) => {
+const colosseum = (day, todayShare, withLogs = false) => {
   const done = day - 1, mk = (tag, name, ps) => ({ tag, name, fame: ps.reduce((t, p) => t + p.fame, 0), periodPoints: 0, participants: ps });   // as the game sent it on 3 Dec: total so far, today 0
   const ours = members.map((m, i) => ({ tag: m.tag, name: m.name, fame: perDay['#PPCCR8VU'] * done + Math.round(perDay['#PPCCR8VU'] * todayShare), decksUsed: 4 * done + (todayShare ? 2 : 0), decksUsedToday: todayShare ? 2 : 0, boatAttacks: 0 }));
   const theirs = tag => Array.from({ length: SIZE[tag] }, (_, k) => ({ tag: tag + k, name: 'p' + k, fame: perDay[tag] * done + Math.round(perDay[tag] * todayShare), decksUsed: 4 * done, decksUsedToday: 0 }));
-  // The day log: pointsEarned = that day's medals; progressEndOfDay given as 0 (its meaning in a colosseum isn't known).
-  const periodLogs = Array.from({ length: done }, (_, d) => ({ periodIndex: 31 + d, items: [['#PPCCR8VU', members.length], ['#AAA', 60], ['#BBB', 40]].map(([tag, n]) =>
+  // The game writes no day log for colosseum days (seen 3-4 Dec 2026). withLogs: in case it ever does (pointsEarned = that
+  // day's medals, progressEndOfDay 0 as its meaning there isn't known).
+  const periodLogs = Array.from({ length: withLogs ? done : 0 }, (_, d) => ({ periodIndex: 31 + d, items: [['#PPCCR8VU', members.length], ['#AAA', 60], ['#BBB', 40]].map(([tag, n]) =>
     ({ clan: { tag }, pointsEarned: n * perDay[tag], progressEndOfDay: 0, progressEarnedFromDefenses: 0 })) }));
   // The game's day log also holds the season's earlier weeks (normal races): those must not count as colosseum days.
   const earlier = [24, 25, 26, 27].map(periodIndex => ({ periodIndex, items: [['#PPCCR8VU', 20775], ['#AAA', 22700], ['#BBB', 17400]].map(([tag, m]) => ({ clan: { tag }, pointsEarned: m, progressEndOfDay: 3000, progressEarnedFromDefenses: 0 })) }));
@@ -64,19 +65,22 @@ assert.equal(raceOutlook(cur).colosseum, true);
 await run('2026-12-03T12:00:00Z');
 assert.deepEqual(standings(1).map(r => [r.rival, r.fame, r.medals]), [['AAA', 15000, 15000], ['PPCCR8VU', 225 * members.length, 225 * members.length], ['BBB', 3000, 3000]],
   'day 1 so far: total medals, and today\'s medals worked out (the game reports today as 0)');
-{ const o = raceOutlook(colosseum(2, 0.25));
-  assert.deepEqual(o.rows.map(r => [r.tag, r.today]), [['AAA', 60 * 125], ['PPCCR8VU', members.length * 113], ['BBB', 40 * 38]],
-    'day 2: today = total minus this week\'s finished days (earlier weeks in the day log ignored)'); }
+{ const want = [['AAA', 60 * 125], ['PPCCR8VU', members.length * 113], ['BBB', 40 * 38]];
+  const day1 = { AAA: 30000, PPCCR8VU: 450 * members.length, BBB: 6000 };
+  assert.deepEqual(raceOutlook(colosseum(2, 0.25), day1).rows.map(r => [r.tag, r.today]), want, 'day 2: today = total minus the stored total at the end of day 1');
+  assert.deepEqual(raceOutlook(colosseum(2, 0.25, true)).rows.map(r => [r.tag, r.today]), want, 'or minus a day log, if the game writes one (earlier weeks ignored)'); }
 const board = posts.filter(([c]) => c === 'W').map(x => x[1]).join('\n');
 assert.match(board, /Colosseum: total medals decide it · \*\*2nd\*\* of 3/, 'war board: colosseum line');
 assert.doesNotMatch(board, /race points|more medals to pass/, 'no race points or daily places in a colosseum');
 assert.doesNotMatch(board, /NaN|undefined/, 'no broken numbers (scouting with no placings recorded)');
 
-// Battle day 2: day 1 is now in the game's day log.
+// The last pull before the reset sees day 1 (almost) finished; no day log follows, so that's what's kept for day 1.
+cur = colosseum(1, 1); await run('2026-12-04T09:30:00Z');
 cur = colosseum(2, 0.25);
 await run('2026-12-04T09:50:00Z');
 assert.deepEqual(standings(1).map(r => [r.rival, r.fame, r.medals]), [['AAA', 30000, 30000], ['PPCCR8VU', 450 * members.length, 450 * members.length], ['BBB', 6000, 6000]],
-  'finished day 1: total medals from the day log (not its "progress"), and that day\'s medals');
+  'finished day 1: total medals and that day\'s medals, from the last pull of the day');
+assert.deepEqual(standings(2).map(r => [r.rival, r.medals]), [['AAA', 60 * 125], ['PPCCR8VU', members.length * 113], ['BBB', 40 * 38]], 'day 2 stored: today\'s medals, not the week\'s');
 const sum1 = posts.filter(([c, t]) => c === 'R' && /Battle day 1 /.test(t)).map(x => x[1])[0];
 assert.ok(sum1, 'day 1 summary posted');
 assert.match(sum1, /🏁 \*\*Race:\*\* 2nd of 3 · [\d,]+ medals/, 'summary: medals, even with a rival under 10,000');

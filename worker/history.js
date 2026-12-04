@@ -155,7 +155,10 @@ export async function snapshot(env, clan, now = new Date().toISOString()) {
 
   // Race standings per battle day: fame = race points at the end of that day (today: if the day ended now; colosseum:
   // medals), medals = that day's medals. Finished days come from the game's own day log, so they're exact.
-  const outlook = raceOutlook(race);
+  // A colosseum has no day log: today's medals come from yesterday's stored totals (one query, colosseum days 2-4 only).
+  const before = race.periodType === 'colosseum' && week && day > 1 ? Object.fromEntries((await db.prepare('SELECT rival, fame FROM race_standings WHERE clan = ? AND week = ? AND day = ?')
+    .bind(clan, week, day - 1).all()).results.map(r => [r.rival, r.fame])) : null;
+  const outlook = raceOutlook(race, before);
   if (week && day && outlook) sql.push(`INSERT OR REPLACE INTO race_standings (clan,week,day,rival,name,fame,medals,at) VALUES ${
     rows(outlook.rows.map(c => [clan, week, day, c.tag, c.name, c.ifNow, c.today, now]))}`);   // medals = today's, in both kinds of week
   const season = week && Number(week.split('-')[0]), names = Object.fromEntries((race.clans || []).map(c => [clean(c.tag), c.name]));
