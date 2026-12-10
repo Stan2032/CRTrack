@@ -505,21 +505,32 @@ async function markAll(status, undo) {
   if (!shared) for (const i of items) { const k = `done|${i.week}|${i.tag}`; if (undo) delete local.notes[k]; else local.notes[k] = '1'; }
   saveLocal(); render(); say(shared ? 'Saved for everyone' : 'Saved on this device');
 }
-// Copy, and say honestly whether it worked: some in-app browsers (e.g. opened from Discord) block the clipboard.
-// If it fails, the message text is selected so it can be copied by hand.
+// Copy, and say honestly whether it worked. iPhone Safari only allows copying during the tap itself and ignores
+// textarea.select(), so the first try is synchronous with an explicit selection range (works on iPhone, Android and
+// desktop); the clipboard API is the second try; if both fail, the message is selected on screen to copy by hand.
+function copyNow(text) {
+  const t = document.createElement('textarea');
+  t.value = text; t.contentEditable = 'true'; t.readOnly = false;
+  // On screen but invisible (iPhone won't copy from off-screen); 16px stops iPhone zooming in on focus.
+  Object.assign(t.style, { position: 'fixed', top: '0', left: '0', width: '1px', height: '1px', opacity: '0', fontSize: '16px', border: '0', padding: '0' });
+  document.body.appendChild(t);
+  let ok = false;
+  try {
+    const r = document.createRange(); r.selectNodeContents(t);
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    t.focus({ preventScroll: true }); t.setSelectionRange(0, text.length);
+    ok = document.execCommand('copy');
+  } catch (e) {}
+  t.remove(); getSelection().removeAllRanges();
+  return ok;
+}
 async function copyText(text, btn) {
   const old = btn.dataset.label || (btn.dataset.label = btn.textContent);
-  let ok = false;
-  try { if (navigator.clipboard) { await navigator.clipboard.writeText(text); ok = true; } } catch (e) {}
-  if (!ok) {
-    const t = document.createElement('textarea'); t.value = text; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0';
-    document.body.appendChild(t); t.select();
-    try { ok = document.execCommand('copy'); } catch (e) {}
-    t.remove();
-  }
+  let ok = copyNow(text);
+  if (!ok) try { if (navigator.clipboard) { await navigator.clipboard.writeText(text); ok = true; } } catch (e) {}
   if (!ok) {   // select the message on screen instead
     const q = btn.closest('.stepmsg, .card')?.querySelector('.quote, textarea');
-    if (q) { if (q.select) q.select(); else { const r = document.createRange(); r.selectNodeContents(q); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); } }
+    if (q) { if (q.select && q.setSelectionRange) { q.focus(); q.setSelectionRange(0, q.value.length); } else { const r = document.createRange(); r.selectNodeContents(q); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); } }
   }
   btn.textContent = ok ? 'Copied ✓' : 'Copy blocked: long-press the text';
   setTimeout(() => btn.textContent = old, ok ? 1200 : 4000);
@@ -802,8 +813,7 @@ document.addEventListener('click', e => {
   const c = e.target.closest('[data-copy]');
   if (!c) return;
   const t = document.querySelector(`textarea[data-i="${c.dataset.copy}"]`);
-  (navigator.clipboard ? navigator.clipboard.writeText(t.value) : Promise.reject()).catch(() => { t.select(); document.execCommand('copy'); });
-  c.textContent = 'Copied'; setTimeout(() => c.textContent = 'Copy', 1200);
+  copyText(t.value, c);
 });
 document.addEventListener('change', e => {
   const el = e.target, p = model && model.players.find(x => x.tag === (el.dataset.join || el.dataset.over));

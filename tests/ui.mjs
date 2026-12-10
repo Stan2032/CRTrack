@@ -85,6 +85,27 @@ try {
   // Recommended steps and copy
   assert.ok(await p.$('#steps li'), 'recommended steps');
   await p.click('[data-copystep]'); assert.match(await p.evaluate(() => navigator.clipboard.readText()), /War update|First & only|Switch boats|Holding|Congrats/);
+  // Copying, the ways phones differ: iPhone Safari copies only during the tap and ignores textarea.select(); some in-app
+  // browsers have no clipboard API; some refuse both. Each case copies the exact text, or says it didn't.
+  { const target = p.locator('[data-copystep]').first(), want = await p.evaluate(i => stepTexts[i], +(await target.getAttribute('data-copystep')));
+    const tryCopy = async setup => {
+      await p.evaluate(() => { window.__cb = window.__cb || navigator.clipboard; return window.__cb.writeText('(empty)'); });
+      await p.evaluate(setup);
+      await target.click(); await p.waitForTimeout(100);
+      const label = await target.textContent(), got = await p.evaluate(() => window.__cb.readText());
+      await p.evaluate(() => { delete document.execCommand; Object.defineProperty(navigator, 'clipboard', { value: window.__cb, configurable: true }); });
+      await p.waitForTimeout(4100);   // the label resets
+      return { label, got };
+    };
+    let r = await tryCopy(() => {});
+    assert.equal(r.got, want, 'normal browser: exact text, line breaks included'); assert.match(r.label, /Copied/);
+    r = await tryCopy(() => Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true }));
+    assert.equal(r.got, want, 'no clipboard API (in-app browsers): the direct copy still works'); assert.match(r.label, /Copied/);
+    r = await tryCopy(() => { document.execCommand = () => false; });
+    assert.equal(r.got, want, 'direct copy refused: the clipboard API takes over'); assert.match(r.label, /Copied/);
+    r = await tryCopy(() => { document.execCommand = () => false; Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true }); });
+    assert.equal(r.got, '(empty)'); assert.match(r.label, /Copy blocked: long-press/, 'both refused: says so, never a false "Copied"');
+    assert.equal(await p.evaluate(() => String(getSelection()).length > 0), true, 'and the message is selected to copy by hand'); }
   // War picker
   await p.selectOption('#week', '137-4'); await p.waitForFunction(() => [...document.querySelectorAll('textarea')].some(t => /^Season/.test(t.getAttribute('aria-label'))), null, { timeout: 5000 }).catch(() => {});
   assert.ok((await p.$$eval('textarea', t => t.map(x => x.getAttribute('aria-label')))).some(l => /^Season/.test(l)), 'season recap on a season\'s last war');
