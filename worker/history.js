@@ -165,12 +165,26 @@ export async function snapshot(env, clan, now = new Date().toISOString()) {
   // Colosseum days (this week, when it's a colosseum): the total is the medals so far, added up from each day's medals
   // (what the day log's "progress" means in a colosseum isn't known, so it isn't used).
   const colWeek = outlook?.colosseum ? week : null, soFar = {};
-  const logged = season ? (race.periodLogs || []).filter(l => l.periodIndex % 7 >= 3).sort((a, b) => a.periodIndex - b.periodIndex).flatMap(l => (l.items || []).map(it => {
+  // Early in a season the day log still holds the season before's days (seen Dec 2026: season 138's days stored as 139-2
+  // to 139-5). A day at or after today's can't be this season's, so a log holding one is last season's: skip it all.
+  const dayLogs = (race.periodLogs || []).some(l => l.periodIndex >= race.periodIndex) ? [] : race.periodLogs || [];
+  const logged = season ? dayLogs.filter(l => l.periodIndex % 7 >= 3).sort((a, b) => a.periodIndex - b.periodIndex).flatMap(l => (l.items || []).map(it => {
     const wk = `${season}-${Math.floor(l.periodIndex / 7) + 1}`, tag = clean(it.clan?.tag), medals = it.pointsEarned || 0;
     const total = wk === colWeek ? (soFar[tag] = (soFar[tag] || 0) + medals) : it.progressEndOfDay || 0;
     return [clan, wk, (l.periodIndex % 7) - 2, tag, names[tag] || tag, total, medals, now];
   })) : [];
-  if (logged.length) sql.push(`INSERT OR REPLACE INTO race_standings (clan,week,day,rival,name,fame,medals,at) VALUES ${rows(logged)}`);
+  if (logged.length) {
+    // Repair: on each logged day keep only the clans in that day's log (rows left from a wrongly filed old log go).
+    const byDay = {};
+    for (const x of logged) (byDay[x[1] + '|' + x[2]] ||= []).push(x[3]);
+    for (const [k, tags] of Object.entries(byDay)) { const [wk, d] = k.split('|');
+      sql.push(`DELETE FROM race_standings WHERE clan = ${q(clan)} AND week = ${q(wk)} AND day = ${q(Number(d))} AND rival NOT IN (${tags.map(q).join(',')})`); }
+    sql.push(`INSERT OR REPLACE INTO race_standings (clan,week,day,rival,name,fame,medals,at) VALUES ${rows(logged)}`);
+  }
+  // Repair: no rows for this season's weeks or days that haven't started yet, and today only the clans racing now.
+  if (week && season) { const sec = Number(week.split('-')[1]), later = [1, 2, 3, 4, 5].filter(n => n > sec).map(n => q(`${season}-${n}`)).join(',') || "''";
+    sql.push(`DELETE FROM race_standings WHERE clan = ${q(clan)} AND (week IN (${later}) OR (week = ${q(week)} AND day > ${q(day || 0)}))`);
+    if (day && outlook) sql.push(`DELETE FROM race_standings WHERE clan = ${q(clan)} AND week = ${q(week)} AND day = ${q(day)} AND rival NOT IN (${outlook.rows.map(c => q(c.tag)).join(',')})`); }
 
   // War battles from players' battle logs (each log holds only their last 25 battles, so someone who plays a lot of
   // other modes can push war battles out within hours). First whoever just played war decks (up to 5), then a few

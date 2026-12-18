@@ -109,4 +109,21 @@ assert.ok(!everyWar.includes(members[2].name) && !everyWar.includes(members[1].n
   await daySummary(env, 'PPCCR8VU', '138-5', 2);
   const t = posts.find(([c]) => c === 'R')?.[1] || '';
   assert.match(t, /🏁 \*\*Race:\*\* [^\n]* medals/, 'low totals: still medals'); assert.doesNotMatch(t, /race points/); }
+// The new season's first battle days: the game's day log still holds the season before's days (seen Dec 2026). They must
+// not be filed under the new season, and rows wrongly filed earlier are repaired.
+{ const st = w => db.prepare('SELECT week, day, rival FROM race_standings WHERE week = ? ORDER BY day, rival').all(w);
+  const oldLogs = [3, 4, 5, 6, 10, 11, 12, 13, 17, 18].map(periodIndex => ({ periodIndex, items: [['#OLD1', 20000], ['#PPCCR8VU', 21000]].map(([tag, m]) => ({ clan: { tag }, pointsEarned: m, progressEndOfDay: 1000 })) }));
+  db.exec(`INSERT INTO race_standings (clan,week,day,rival,name,fame,medals,at) VALUES ('PPCCR8VU','139-3',2,'OLD1','Old',1,1,'x'), ('PPCCR8VU','139-1',2,'OLD1','Old',1,1,'x')`);
+  const newRace = (pi, logs) => ({ state: 'full', periodType: 'warDay', sectionIndex: 0, periodIndex: pi, periodLogs: logs,
+    clan: { tag: '#PPCCR8VU', name: '#WINNING', participants: members.map(m => ({ tag: m.tag, name: m.name, fame: 400, decksUsed: 2, decksUsedToday: 2 })) },
+    clans: [{ tag: '#PPCCR8VU', name: '#WINNING', fame: 0, periodPoints: 19200, participants: [] }, { tag: '#NEW1', name: 'New', fame: 0, periodPoints: 15000, participants: [] }] });
+  cur = newRace(4, oldLogs);   // 139-1 day 2, old log
+  await run('2026-12-11T12:00:00Z');
+  assert.deepEqual(st('139-3'), [], 'nothing filed under weeks that haven\'t happened');
+  assert.deepEqual(st('139-2'), []);
+  assert.deepEqual(st('139-1').map(r => r.day + r.rival), ['2NEW1', '2PPCCR8VU'], 'old season\'s days skipped; today only the clans racing now');
+  cur = newRace(5, [{ periodIndex: 3, items: [['#NEW1', 15000], ['#PPCCR8VU', 21000]].map(([tag, m]) => ({ clan: { tag }, pointsEarned: m, progressEndOfDay: 3000 })) },
+    { periodIndex: 4, items: [['#NEW1', 16000], ['#PPCCR8VU', 20000]].map(([tag, m]) => ({ clan: { tag }, pointsEarned: m, progressEndOfDay: 6000 })) }]);   // the new season's own log
+  await run('2026-12-12T12:00:00Z');
+  assert.deepEqual(st('139-1').map(r => r.day + r.rival), ['1NEW1', '1PPCCR8VU', '2NEW1', '2PPCCR8VU', '3NEW1', '3PPCCR8VU'], 'the new season\'s own days filed'); }
 console.log('Colosseum rehearsal passed');
