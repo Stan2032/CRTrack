@@ -485,6 +485,12 @@ function renderSteps(list, msgs) {
       const left = list.filter(p => !p.gone && p.res.today < 4).sort((a, b) => a.res.today - b.res.today);
       if (left.length) posted('DECKS-' + day, `${tabs}Remind who still has <b>decks to play today</b> ${names(left)}`, copy('Decks left'));
       else if (tabs) steps.push({ text: `${tabs}Everyone has played all 4 decks today ✓`, tick: '<span class="tickbox auto on"></span>', done: true });
+      // As each day passes: yesterday's missed decks, and (from day 3) the war's running total.
+      if (day > 1) {
+        const y = day - 1, missedY = list.filter(p => !p.gone && p.warDays && p.warDays[y - 1] != null && p.warDays[y - 1] < 4 && dayCounts(p, y));
+        if (missedY.length) posted('MISSEDY-' + day, `Post who <b>missed decks yesterday</b> (day ${y}) ${names(missedY)}`, copy(`Missed day ${y}`));
+        if (day > 2 && msgs.some(m => m.title.startsWith('Missed this war'))) posted('MISSEDW-' + day, `Post <b>missed decks this war</b> so far (days 1-${y})`, copy('Missed this war'));
+      }
     }
     posted('REMIND-' + day, 'Post the <b>reminder</b> for players who still need medals', copy('Still need'));
   }

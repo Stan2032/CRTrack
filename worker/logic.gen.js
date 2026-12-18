@@ -448,6 +448,16 @@ function chatLive(list, r, opts = {}) {
     if (missed.length) msgs.push({ title: `Missed day ${k}`, text: lines(`Missed decks ${when}: ${unused} unused (every deck is 100+ medals, win or lose). Please play all 4 today:`,
       missed.map(x => `${x.name}: ${4 - x.warDays[k - 1]} unused`)) });
   }
+  // The war so far (from day 3, when it differs from yesterday): unused decks over the finished days each player counts for.
+  const done = (opts.day || 0) - 1;
+  if (done >= 2) {
+    const tally = here.map(x => {
+      const days = Array.from({ length: done }, (_, k) => k + 1).filter(k => x.warDays && x.warDays[k - 1] != null && (!opts.counts || opts.counts(x, k)));
+      return { x, of: days.length * 4, unused: days.reduce((t, k) => t + 4 - Math.min(4, x.warDays[k - 1]), 0) };
+    }).filter(t => t.unused > 0).sort((a, b) => b.unused - a.unused || a.x.name.localeCompare(b.x.name));
+    if (tally.length) msgs.push({ title: 'Missed this war', text: lines(`Missed decks this war (days 1-${done}): ${tally.reduce((t, a) => t + a.unused, 0)} unused. Every deck counts, please play all 4 each day:`,
+      tally.map(t => `${t.x.name}: ${t.unused} of ${t.of} unused`)) });
+  }
   return msgs.flatMap(m => split(m.text, r.chatLimit).map((t, i, a) => ({ title: a.length > 1 ? `${m.title} ${i + 1}/${a.length}` : m.title, text: t })));
 }
 

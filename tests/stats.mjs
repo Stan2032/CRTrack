@@ -117,6 +117,15 @@ console.log(`Stats checks passed (AzzA reliability ${ra.score}, bestgirlclasher 
   assert.match(missed.text, /^Missed decks yesterday: 2 unused[\s\S]*B: 2 unused/, 'total, then each name with their unused count');
   assert.ok(!/\bA: /.test(missed.text), 'A played all 4');
   assert.ok(!/\bC: /.test(missed.text), 'C joined during day 1: not counted');
+  assert.ok(!ms.some(m => m.title === 'Missed this war'), 'day 2: the war so far is just yesterday, so no second message');
+  // Day 4: yesterday (day 3) and the war so far (days 1-3), counting only days each player counts for.
+  const list4 = [mk('A', [4, 1, 3, 2]), mk('B', [2, 4, 4, 4]), mk('C', [0, 0, 4, 4], '1'), mk('D', [4, 4, 4, 0])];
+  const m4 = L.chatLive(list4, r, { day: 4, counts: (p, k) => (/^\d$/.test(p.join || '') ? k > Number(p.join) : true) });
+  assert.match(m4.find(m => m.title === 'Missed day 3').text, /^Missed decks yesterday: 1 unused[\s\S]*A: 1 unused/);
+  const war = m4.find(m => m.title === 'Missed this war').text;
+  assert.match(war, /^Missed decks this war \(days 1-3\): 10 unused/, 'A 4 + C 4 (days 2-3 only) + B 2');
+  assert.match(war, /- A: 4 of 12 unused\n- C: 4 of 8 unused\n- B: 2 of 12 unused/, 'most unused first; C only counts from day 2');
+  assert.ok(!/\bD: /.test(war), 'D missed nothing on finished days (today isn\'t finished)');
   console.log('Missed decks message checks passed'); }
 
 // Linked on Discord: one extra chance before a kick (a final warning), once until cleared; demotions unchanged.
