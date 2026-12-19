@@ -28,7 +28,7 @@ function render(m) {
   const days = m.war?.days || [], today = days[days.length - 1];
   if (m.war && m.war.day) {
     const fame = today?.fame ?? 0, used = today && today.day === m.war.day ? today.today : 0, left = 4 - used, need = Math.max(0, r.target - fame);
-    const fc = need ? forecast({ tag: m.tag, weeks }, { target: r.target, day: m.war.day, leftToday: left, fame, lookback: r.lookback, clan: { use: 0.8, perDeck: 150, sd: 25 } }) : null;
+    const fc = need ? forecast({ tag: m.tag, weeks }, { target: r.target, day: m.war.day, leftToday: left, fame, lookback: r.lookback, clan: { use: 0.8, perDeck: 150, sd: 25 }, thisWar: { days: days.filter(x => x.day < m.war.day).length, decks: days.filter(x => x.day < m.war.day).reduce((t, x) => t + Math.min(4, x.today || 0), 0) } }) : null;
     const reset = m.resetAt ? new Date(parseTime(m.resetAt)).toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
     cards.push(`<section class="step"><h2>This war · battle day ${m.war.day} of 4</h2>
       <div class="tiles"><div class="tile"><div class="tv">${fame.toLocaleString()}</div><div class="tl">medals so far</div></div>

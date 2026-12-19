@@ -109,6 +109,17 @@ console.log(`Stats checks passed (AzzA reliability ${ra.score}, bestgirlclasher 
   assert.ok(Math.abs(fp.expected - (450 + 12 * 100)) <= 100, 'average kept: ' + fp.expected);
   console.log(`Forecast spread checks passed (steady player ${f0.low}–${f0.high}; low scorer ${Math.round(fp.prob * 100)}%)`); }
 
+// This war counts: The Legend Vasi's real case (18 Dec), 1,700 of 1,800 on day 4 with all 12 decks played so far, usually
+// plays 76% of decks. One deck reaches the target, so the only risk is skipping the day; this war makes that less likely.
+{ const vasi = { wars: 10, use: 0.76, perDeck: 140, sd: 20 }, ctx = { target: 1800, day: 4, leftToday: 4, fame: 1700, habits: vasi };
+  const before = S.forecast({ tag: 'V' }, ctx).prob, after = S.forecast({ tag: 'V' }, { ...ctx, thisWar: { days: 3, decks: 12 } });
+  assert.ok(Math.abs(before - 0.76) < 0.04, 'history alone: the chance of playing at all (' + before + ')');
+  assert.equal(S.band(after.prob), 'Likely', 'every deck played this war: on track (' + after.prob + ')');
+  assert.match(after.basis, /this war 12 of 12 decks so far/);
+  const skipper = S.forecast({ tag: 'V' }, { ...ctx, thisWar: { days: 3, decks: 0 } }).prob;
+  assert.ok(skipper < before - 0.2, 'no decks this war: less likely than history alone (' + skipper + ')');
+  console.log(`This-war forecast checks passed (Vasi ${Math.round(before * 100)}% → ${Math.round(after.prob * 100)}%)`); }
+
 // Missed decks on finished days: one message per day, only for days that counted for the player.
 { const r = { target: 1800, chatLimit: 256 }, mk = (name, days, join) => ({ name, gone: false, warDays: days, join, res: { today: days[1] ?? 0, status: 'Need', need: 900 } });
   const list = [mk('A', [4, 1, null, null]), mk('B', [2, 4, null, null]), mk('C', [0, 0, null, null], '1')];

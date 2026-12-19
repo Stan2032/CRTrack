@@ -45,12 +45,15 @@ function clanHabits(players, lookback) {
 //   2. each remaining day: played in full with their usual chance (people skip whole days, not single battles);
 //   3. each battle: a win or a loss (100 medals, 200 a win; 250 for players who average over 200) at the rate that
 //      gives their form on average; at most 900 a day.
-//   New players use the clan's typical habits.
+//   New players use the clan's typical habits. ctx.thisWar = { days, decks }: this war's finished days and decks played on them.
 const BATTLE_SD = 50;   // typical spread of one battle's medals (a loss is 100, a win 200–250)
 function forecast(p, ctx) {
   const { target, day, leftToday, fame, clan } = ctx;
   if (fame >= target) return { prob: 1, expected: fame, low: fame, high: fame, basis: 'already reached' };
-  const own = ctx.habits !== undefined ? ctx.habits : habits(p, ctx.lookback), h = own || clan;
+  const own = ctx.habits !== undefined ? ctx.habits : habits(p, ctx.lookback), base = own || clan;
+  // This war counts too: their share of decks played on its finished days, weighed like 4 days of history. (Someone who
+  // has played every deck so far is far less likely to skip the rest than their long-run habit alone says.)
+  const tw = ctx.thisWar, h = tw && tw.days > 0 ? { ...base, use: (base.use * 4 + tw.decks / 4) / (4 + tw.days) } : base;
   const daysAfter = Math.max(0, 4 - day);
   const r = rng(p.tag + ':' + day + ':' + leftToday), runs = ctx.runs || 2000, finals = [];
   const sdWar = h.sd || 25, sdForm = Math.max(8, Math.sqrt(Math.max(0, sdWar ** 2 - BATTLE_SD ** 2 / 16)));
@@ -70,7 +73,8 @@ function forecast(p, ctx) {
   finals.sort((a, b) => a - b);
   const prob = finals.filter(x => x >= target).length / runs;
   return { prob, expected: Math.round(finals[runs >> 1]), low: Math.round(finals[Math.floor(runs * 0.1)]), high: Math.round(finals[Math.floor(runs * 0.9)]),
-    basis: own ? `their last ${h.wars} wars: plays ${Math.round(h.use * 100)}% of decks, ~${Math.round(h.perDeck)} medals each` : 'clan typical (new player)' };
+    basis: (own ? `their last ${h.wars} wars: plays ${Math.round(base.use * 100)}% of decks, ~${Math.round(h.perDeck)} medals each` : 'clan typical (new player)')
+      + (tw && tw.days > 0 ? `; this war ${tw.decks} of ${tw.days * 4} decks so far` : '') };
 }
 
 // Reliability score 0–100 from recent wars (needs 2+):

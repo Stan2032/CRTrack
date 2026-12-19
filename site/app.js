@@ -131,8 +131,11 @@ function evaluate() {
     const join = manual || auto || 'full';
     const res = judgeLive(p, r, join, day);
     const out = { ...p, join, joinAuto: !manual && !!auto, res, done: null, warDays: mode === 'live' ? warDays(p) : null, warDecks: p.race ? p.race.decks : 0 };
-    if (mode === 'live' && raceInfo.day && res.status !== 'Excused' && !p.gone)
-      out.fc = forecast(p, { target: res.target, day, leftToday: 4 - res.today, fame: res.fame, lookback: r.lookback, clan: clanH() });
+    if (mode === 'live' && raceInfo.day && res.status !== 'Excused' && !p.gone) {
+      const done = Array.from({ length: day - 1 }, (_, k) => k + 1).filter(k => out.warDays && out.warDays[k - 1] != null && dayCounts(out, k));
+      out.fc = forecast(p, { target: res.target, day, leftToday: 4 - res.today, fame: res.fame, lookback: r.lookback, clan: clanH(),
+        thisWar: { days: done.length, decks: done.reduce((t, k) => t + Math.min(4, out.warDays[k - 1]), 0) } });
+    }
     return out;
   });
 }
@@ -338,7 +341,9 @@ function render() {
   const how = displayPrefs().sort, medals = p => mode === 'end' ? (p.cur?.fame ?? 0) : p.res.fame;
   const cmp = (a, b) => (isDone(a) - isDone(b)) || (how === 'name' ? a.name.localeCompare(b.name)
     : how === 'medals' ? medals(b) - medals(a)
-    : (mode === 'end' ? medals(a) - medals(b) : (a.res.today * 10000 + a.res.fame) - (b.res.today * 10000 + b.res.fame)));
+    : mode === 'end' ? medals(a) - medals(b)
+    // Battle days: lowest chance of reaching the target first (who needs a nudge), then fewest decks today, fewest medals.
+    : ((a.fc ? a.fc.prob : 2) - (b.fc ? b.fc.prob : 2)) || (a.res.today * 10000 + a.res.fame) - (b.res.today * 10000 + b.res.fame));
   const parts = groups.map(s => [s, list.filter(p => p.res.status === s).sort(cmp)]).filter(g => g[1].length);
   // Layout switch right above the players (also in Display). "Auto" is chosen in Display; here it shows what Auto picked.
   const lay = layoutNow(), auto = displayPrefs().layout === 'auto';

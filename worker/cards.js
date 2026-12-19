@@ -35,7 +35,7 @@ export async function meCard(env, clan, tag) {
   const days = m.war?.days || [], today = days[days.length - 1];
   if (m.war?.day) {
     const fame = today?.fame ?? 0, used = today && today.day === m.war.day ? today.today : 0, left = 4 - used, need = Math.max(0, T - fame);
-    const fc = need ? S.forecast({ tag, weeks }, { target: T, day: m.war.day, leftToday: left, fame, lookback: r.lookback, clan: { use: 0.8, perDeck: 150, sd: 25 } }) : null;
+    const fc = need ? S.forecast({ tag, weeks }, { target: T, day: m.war.day, leftToday: left, fame, lookback: r.lookback, clan: { use: 0.8, perDeck: 150, sd: 25 }, thisWar: { days: days.filter(x => x.day < m.war.day).length, decks: days.filter(x => x.day < m.war.day).reduce((t, x) => t + Math.min(4, x.today || 0), 0) } }) : null;
     const board = await liveBoard(env, clan, m.war.week), rank = board.findIndex(x => x.tag === tag) + 1;
     const perDay = [1, 2, 3, 4].map(d => { const x = days.find(y => y.day === d); return x ? `Day ${d}: ${x.today}/4 decks` : null; }).filter(Boolean);
     embeds.push({ title: `⚔️ This war · battle day ${m.war.day} of 4`, color: need ? (fc && fc.prob >= 0.8 ? COLOR.good : fc && fc.prob >= 0.2 ? COLOR.mid : COLOR.bad) : COLOR.good,

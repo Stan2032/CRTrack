@@ -79,7 +79,7 @@ function rulesExplained(r, opts = {}) {
 const DISPLAY = {
   layout: { label: 'Layout', leaders: true, hint: 'Auto: cards on a phone, a table on a wider screen. Cards: one player at a time. Compact: scan a long list. Table: compare players.',
     choices: [['auto', 'Auto'], ['cards', 'Cards'], ['compact', 'Compact'], ['table', 'Table']] },
-  sort: { label: 'Order within each group', leaders: true, choices: [['suggested', 'Suggested'], ['medals', 'Most medals'], ['name', 'Name']] },
+  sort: { label: 'Order within each group', leaders: true, choices: [['suggested', 'Suggested (battle days: lowest chance first)'], ['medals', 'Most medals'], ['name', 'Name']] },
   theme: { label: 'Theme', choices: [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']] },
   contrast: { label: 'Contrast', choices: [['auto', 'Auto'], ['high', 'High']] },
   text: { label: 'Text size', choices: [['normal', 'Normal'], ['large', 'Large'], ['larger', 'Larger']] },
