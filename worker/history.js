@@ -459,17 +459,28 @@ export async function requestSnapshot(env, clan, isEditor, now = Date.now()) {
 
 // weeks: how many recent wars to send (the page needs ~half a year); 0 = everything (backups).
 //   lite: only what decisions need (no battles, play times, donations, standings or change log).
-// Players back in the clan after being kicked: a leave seen as "removed by a leader", or a Kick decision on the site,
-// before their latest join. `since`: joins after this time; `tags`: only these players.
+// Players back in the clan after being kicked. Matched by player tag (never by name). Kicked = an earlier leave, before
+// their latest join, that was either seen as "removed by a leader" or came within a week of a war they were marked Kick
+// for (from its last battle day: leaders often kick on day 4).
+// (A Kick mark for a war they joined during, or after they came back, doesn't count: they hadn't been kicked yet.)
+// `since`: joins after this time; `tags`: only these players.
 export async function rejoins(db, clan, since, tags = null) {
   const only = tags ? ` AND m.tag IN (${tags.map(q).join(',')})` : '';
-  const rows = (await db.prepare(`SELECT m.tag, m.name, j.at AS joined,
-      (SELECT max(at) FROM member_events l WHERE l.clan = m.clan AND l.tag = m.tag AND l.kind = 'leave' AND l.detail LIKE '%:removed' AND l.at < j.at) AS removedAt,
-      (SELECT group_concat(week) FROM notes n WHERE n.clan = m.clan AND n.tag = m.tag AND n.kind IN ('over', 'result') AND n.value = 'Kick') AS kickWeeks
-    FROM members m JOIN (SELECT tag, max(at) AS at FROM member_events WHERE clan = ?1 AND kind = 'join' GROUP BY tag) j ON j.tag = m.tag
+  const back = (await db.prepare(`SELECT m.tag, m.name, j.at AS joined FROM members m
+    JOIN (SELECT tag, max(at) AS at FROM member_events WHERE clan = ?1 AND kind = 'join' GROUP BY tag) j ON j.tag = m.tag
     WHERE m.clan = ?1 AND m.in_clan = 1 AND j.at > ?2${only} ORDER BY j.at DESC`).bind(clan, since).all()).results;
-  return rows.filter(r => r.removedAt || r.kickWeeks).map(r => ({ tag: r.tag, name: r.name, joined: r.joined, removedAt: r.removedAt || null,
-    kickWeeks: r.kickWeeks ? [...new Set(r.kickWeeks.split(','))].sort() : [] }));
+  if (!back.length) return [];
+  const list = back.map(r => q(r.tag)).join(',');
+  const [leaves, kicks] = await Promise.all([
+    db.prepare(`SELECT tag, at, detail FROM member_events WHERE clan = ? AND kind = 'leave' AND tag IN (${list})`).bind(clan).all(),
+    db.prepare(`SELECT n.tag, n.week, w.ended_at FROM notes n JOIN wars w ON w.clan = n.clan AND w.week = n.week
+      WHERE n.clan = ? AND n.kind IN ('over', 'result') AND n.value = 'Kick' AND n.tag IN (${list})`).bind(clan).all()]);
+  return back.map(r => {
+    const joined = Date.parse(r.joined), ls = leaves.results.filter(l => l.tag === r.tag && Date.parse(l.at) < joined);
+    const removed = ls.filter(l => /:removed$/.test(l.detail || '')).map(l => l.at).sort().pop() || null;
+    const kickWeeks = [...new Set(kicks.results.filter(k => k.tag === r.tag && ls.some(l => Date.parse(l.at) >= ms(k.ended_at) - 864e5 && Date.parse(l.at) - ms(k.ended_at) <= 7 * 864e5)).map(k => k.week))].sort();
+    return { tag: r.tag, name: r.name, joined: r.joined, removedAt: removed, kickWeeks };
+  }).filter(r => r.removedAt || r.kickWeeks.length);
 }
 
 export async function readHistory(env, clan, { weeks = 0, lite = false } = {}) {

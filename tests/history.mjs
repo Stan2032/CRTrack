@@ -284,6 +284,11 @@ console.log('History checks passed');
   const DB2 = fakeD1(); const env3 = { DB: DB2, ALLOWED_CLANS: 'PPCCR8VU', EDIT_KEY: 'admin', EDIT_KEYS: 'Stan:abc,Co:co' };
   await DB2.exec(`CREATE TABLE members (clan TEXT, tag TEXT, name TEXT, role TEXT, in_clan INTEGER, first_seen TEXT, last_seen_game TEXT, updated_at TEXT);
     CREATE TABLE member_events (clan TEXT, tag TEXT, name TEXT, kind TEXT, detail TEXT, at TEXT); CREATE TABLE notes (clan TEXT, week TEXT, tag TEXT, kind TEXT, value TEXT, at TEXT);
+    CREATE TABLE wars (clan TEXT, week TEXT, ended_at TEXT); INSERT INTO wars VALUES ('PPCCR8VU','138-3','20261123T094324.000Z'),('PPCCR8VU','138-5','20261207T094500.000Z');
+    INSERT INTO members (clan, tag, name, in_clan) VALUES ('PPCCR8VU','N1','Newbie',1),('PPCCR8VU','L2','LateLeaver',1);
+    INSERT INTO member_events VALUES ('PPCCR8VU','N1','Newbie','join','member','2026-11-26T10:00:00Z'),
+      ('PPCCR8VU','L2','LateLeaver','leave','member','2026-12-20T10:00:00Z'),('PPCCR8VU','L2','LateLeaver','join','member','2026-12-21T10:00:00Z');
+    INSERT INTO notes VALUES ('PPCCR8VU','138-5','N1','result','Kick','x'),('PPCCR8VU','138-3','L2','result','Kick','x');
     INSERT INTO members (clan, tag, name, in_clan) VALUES ('PPCCR8VU','K1','Kicked',1),('PPCCR8VU','K2','Marked',1),('PPCCR8VU','L1','Left',1),('PPCCR8VU','K3','Gone',0);
     INSERT INTO member_events VALUES ('PPCCR8VU','K1','Kicked','leave','member:removed','2026-11-23T10:00:00Z'),('PPCCR8VU','K1','Kicked','join','member','2026-11-26T10:00:00Z'),
       ('PPCCR8VU','K2','Marked','leave','member','2026-11-23T10:00:00Z'),('PPCCR8VU','K2','Marked','join','member','2026-11-26T11:00:00Z'),
@@ -291,7 +296,8 @@ console.log('History checks passed');
       ('PPCCR8VU','K3','Gone','leave','member:removed','2026-11-20T10:00:00Z'),('PPCCR8VU','K3','Gone','join','member','2026-11-22T10:00:00Z');
     INSERT INTO notes VALUES ('PPCCR8VU','138-3','K2','over','Kick','x'),('PPCCR8VU','138-3','L1','over','Warn','x');`);
   const got = await rejoins(DB2, 'PPCCR8VU', '2026-11-01T00:00:00Z');
-  assert.deepEqual(got.map(r => [r.tag, !!r.removedAt, r.kickWeeks]), [['K2', false, ['138-3']], ['K1', true, []]], 'kicked (seen or marked) and back in the clan; not someone who just left');
+  assert.deepEqual(got.map(r => [r.tag, !!r.removedAt, r.kickWeeks]), [['K2', false, ['138-3']], ['K1', true, []]],
+    'kicked (seen, or left right after a Kick mark) and back; not someone who just left, a new player marked Kick for the war they joined in, or someone who left long after a Kick mark');
   assert.deepEqual((await rejoins(DB2, 'PPCCR8VU', '2026-11-01T00:00:00Z', ['K1'])).map(r => r.tag), ['K1'], 'only the tags asked about');
   const ask = key => handleApi(new Request('https://x.dev/api/rejoins?clan=PPCCR8VU', { headers: key ? { 'X-Edit-Key': key } : {} }), env3);
   assert.equal((await ask(null)).status, 403); assert.equal((await ask('co')).status, 403, 'per-leader codes: no'); assert.equal((await ask('abc')).status, 403);
